@@ -16,26 +16,30 @@ dialects.
 
 ## 2. What We Implemented
 
-We implemented an ER-to-SQL generation pipeline for the bigER tool.
+We implemented the generator part of bigER: an ER-to-SQL generation pipeline
+that transforms supported ER models into executable SQL schemas.
 
-The main implemented features are:
+The detailed list of supported ER concepts is maintained on the separate wiki
+page for supported concepts:
 
-- SQL export support for PostgreSQL
-- SQL export support for MySQL
-- Generation of `CREATE TABLE` statements from ER entities
-- Generation of primary keys from key attributes
-- Generation of foreign keys from relationships
-- Generation of relationship tables for many-to-many and complex relationships
-- Support for weak entities
-- Support for multivalued attributes
-- Support for composite primary keys
-- Support for SQL inheritance mapping strategies
-- Optional generation of `DROP TABLE IF EXISTS` statements
-- Dialect-specific datatype mapping
-- Reserved keyword handling and identifier quoting
-- VS Code commands for generating SQL files
-- CLI support for exporting ER models
-- Test infrastructure for validating generated SQL output
+```text
+TODO: add link to the "Supported ER Concepts" wiki page
+```
+
+This page documents which concepts are supported textually, graphically, and by
+the generator. To avoid duplicating that matrix here, this section focuses only
+on the main implementation contributions of our work:
+
+- PostgreSQL export support
+- MySQL export support
+- a shared SQL export pipeline inside the language server
+- dialect-specific SQL emitting for datatypes and identifiers
+- VS Code commands for generating SQL files from `.er` models
+- CLI support for exporting ER models without using the VS Code UI
+- configuration options for `DROP TABLE` generation, datatype mappings, and
+  inheritance strategies
+- test infrastructure for validating generated SQL output against fixtures,
+  parsers, and database engines where available
 
 ## 3. How It Works
 
