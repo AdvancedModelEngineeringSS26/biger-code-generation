@@ -274,18 +274,21 @@ instead of overwriting it.
 
 ### CLI Usage
 
-The project also provides CLI export support.
+The project also provides CLI export support. The following commands are run
+from the repository root. Since `yarn --cwd packages/extension` executes the
+script from inside `packages/extension`, the input model path is written
+relative to that directory.
 
 Example for PostgreSQL:
 
 ```bash
-yarn --cwd packages/extension export:cli export sql examples/test.er --dialect postgres
+yarn --cwd packages/extension export:cli export sql ../../packages/language-server/test/fixtures/dialect-types.er --dialect postgres --destination ../../examples/dialect-types.postgres.sql
 ```
 
 Example for MySQL:
 
 ```bash
-yarn --cwd packages/extension export:cli export sql examples/test.er --dialect mysql
+yarn --cwd packages/extension export:cli export sql ../../packages/language-server/test/fixtures/dialect-types.er --dialect mysql --destination ../../examples/dialect-types.mysql.sql
 ```
 
 ### Configuration Options
@@ -389,3 +392,39 @@ Running the tests:
 ```bash
 yarn test
 ```
+
+## 8. What Parts Are Missing
+
+The generator covers the main ER-to-SQL use cases, but some parts are still
+missing or outside the current scope.
+
+- **Only PostgreSQL and MySQL are supported.**
+  We focused on PostgreSQL and MySQL as the two SQL dialects. Other SQL
+  dialects such as SQLite, Oracle, MSSQL, or DB2 are not implemented.
+
+- **No migration generation or versioning is supported.**
+  The generator creates schema files from the current ER model, but it does not
+  compare different model versions or generate incremental migration scripts.
+
+- **The generated SQL is schema-focused only.**
+  The generator creates tables, primary keys, foreign keys, and constraints
+  required by the supported ER concepts. It does not generate additional indexes
+  beyond those constraints, views, triggers, stored procedures, or seed data.
+
+- **Some ER/EER concepts are still missing.**
+  Some advanced concepts, such as composite attributes, n-ary relationships
+  beyond ternary relationships, and more detailed specialization constraints,
+  are not supported by the generator.
+
+## 9. Future Work
+
+Possible future work follows directly from the current limitations of the
+generator.
+
+- **Support migration generation.**
+  Instead of only generating a full schema from the current model, the tool
+  could compare two model versions and generate incremental migration scripts.
+
+- **Support more ER/EER concepts.**
+  Missing concepts such as composite attributes, relationships beyond ternary
+  relationships, and more detailed specialization constraints could be added.
