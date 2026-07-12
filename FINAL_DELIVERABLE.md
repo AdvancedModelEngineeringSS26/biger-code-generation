@@ -1,30 +1,25 @@
-# Final Deliverable: ER-to-SQL Generator for bigER
+# Final Deliverable: ER-to-Database Generator for bigER
 
 ## 1. Overview
 
 This report documents our work on extending the bigER Langium-based VS Code
-extension with ER-to-SQL code generation.
+extension with database code generation.
 
 The original project provides a textual and graphical editor for
 Entity-Relationship models using `.er` and `.erd` files. Our task focused on
-making these ER models usable as input for relational database schema
-generation.
+making these ER models usable as input for database schema generation.
 
-The main goal was to transform ER models into executable SQL Data Definition
-Language (DDL), with support for PostgreSQL and MySQL as concrete target
-dialects.
+The main goal was to transform ER models into executable database schema
+artifacts: SQL Data Definition Language (DDL) for PostgreSQL and MySQL, and
+MongoDB initialization scripts.
 
 ## 2. What We Implemented
 
-We implemented the generator part of bigER: an ER-to-SQL generation pipeline
-that transforms supported ER models into executable SQL schemas.
+We implemented the generator part of bigER: an ER-to-database generation
+pipeline that transforms supported ER models into executable schema artifacts.
 
 The detailed list of supported ER concepts is maintained on the separate wiki
-page for supported concepts:
-
-```text
-TODO: add link to the "Supported ER Concepts" wiki page
-```
+page for supported concepts.
 
 This page documents which concepts are supported textually, graphically, and by
 the generator. To avoid duplicating that matrix here, this section focuses only
@@ -32,13 +27,15 @@ on the main implementation contributions of our work:
 
 - PostgreSQL export support
 - MySQL export support
-- a shared SQL export pipeline inside the language server
+- MongoDB export support
+- a shared export pipeline inside the language server
 - dialect-specific SQL emitting for datatypes and identifiers
-- VS Code commands for generating SQL files from `.er` models
+- BSON datatype mapping and MongoDB JSON schema validators
+- VS Code commands for generating output files from `.er` models
 - CLI support for exporting ER models without using the VS Code UI
 - configuration options for `DROP TABLE` generation, datatype mappings, and
   inheritance strategies
-- test infrastructure for validating generated SQL output against fixtures,
+- test infrastructure for validating generated output against fixtures,
   parsers, and database engines where available
 
 ## 3. How It Works
@@ -62,14 +59,9 @@ Export request
   v
 Export service
   |
-  v
-SQL exporter
+  +--> SQL exporter   --> PostgreSQL/MySQL .sql file
   |
-  v
-Dialect-specific SQL emitter
-  |
-  v
-.sql output file
+  +--> Mongo exporter --> MongoDB .mongo.js file
 ```
 
 The user writes an ER model in a `.er` or `.erd` file. The Langium language
@@ -79,23 +71,27 @@ server.
 
 The language server delegates the request to the export service. The export
 service selects the correct exporter depending on the requested target. For SQL
-generation, the SQL exporter parses the model and passes it to the SQL DDL
-emitter. The emitter transforms the ER model into SQL statements according to
-the selected SQL dialect.
+generation, the SQL exporter passes the model to the SQL DDL emitter. For
+MongoDB generation, the Mongo exporter creates a MongoDB initialization script
+with collection validators and indexes.
 
 The main implementation is located in:
 
 - `packages/language-server/src/export/export-service.ts`
+- `packages/common/src/export/protocol.ts`
 - `packages/language-server/src/export/sql/sql-exporter.ts`
 - `packages/language-server/src/export/sql/ddl-emitter.ts`
 - `packages/language-server/src/export/sql/dialects.ts`
+- `packages/language-server/src/export/mongo/mongo-exporter.ts`
+- `packages/language-server/src/export/mongo/mongo-emitter.ts`
+- `packages/language-server/src/export/mongo/bson-types.ts`
 - `packages/extension/src/export/commands.ts`
 - `packages/extension/src/export/cli.ts`
 
-## 4. Mapping Rules
+## 4. SQL Mapping Rules
 
 This section describes how ER modeling concepts are translated into relational
-database schemas.
+SQL database schemas.
 
 ### Entities
 
@@ -190,7 +186,7 @@ This table contains:
 
 ### Inheritance
 
-The generator supports multiple inheritance mapping strategies:
+The SQL generator supports three inheritance mapping strategies:
 
 - `joined`
 - `tablePerClass`
@@ -215,6 +211,8 @@ The generator currently supports two SQL dialects:
 
 - PostgreSQL
 - MySQL
+
+MongoDB is supported as a separate export target, not as a SQL dialect.
 
 Dialect support is implemented in:
 
@@ -246,7 +244,7 @@ for MySQL.
 
 ## 6. Configuration and Usage
 
-SQL generation can be triggered from inside VS Code or through the CLI.
+Database generation can be triggered from inside VS Code or through the CLI.
 
 ### VS Code Usage
 
@@ -254,12 +252,14 @@ The extension contributes generation commands for ER files:
 
 - Generate PostgreSQL
 - Generate MySQL
+- Generate MongoDB
 
 The relevant command identifiers are:
 
 ```text
 biger.generate.postgres
 biger.generate.mysql
+biger.generate.mongo
 ```
 
 A user can trigger generation from:
@@ -268,8 +268,9 @@ A user can trigger generation from:
 - the editor context menu
 - the explorer context menu
 
-The generated SQL file is written next to the source `.er` file. If a file with
-the preferred name already exists, the exporter creates a generated variant
+The generated output file is written next to the source `.er` file. SQL targets
+produce `.sql` files, while MongoDB export produces `.mongo.js` files. If a file
+with the preferred name already exists, the exporter creates a generated variant
 instead of overwriting it.
 
 ### CLI Usage
@@ -289,6 +290,12 @@ Example for MySQL:
 
 ```bash
 yarn --cwd packages/extension export:cli export sql ../../packages/language-server/test/fixtures/dialect-types.er --dialect mysql --destination ../../examples/dialect-types.mysql.sql
+```
+
+Example for MongoDB:
+
+```bash
+yarn --cwd packages/extension export:cli export mongo ../../packages/language-server/test/fixtures/dialect-types.er --destination ../../examples/dialect-types.mongo.js
 ```
 
 ### Configuration Options
@@ -340,13 +347,14 @@ Datatype mappings can be customized using:
 }
 ```
 
+MongoDB type mappings can be configured under `biger.export.typeMappings.mongo`.
 This allows users to override the default datatype mapping for a specific SQL
-dialect.
+dialect or MongoDB BSON type.
 
 ## 7. Testing and Validation
 
 A major part of the implementation is the test infrastructure for validating
-generated SQL.
+generated output.
 
 The tests are located mainly in:
 
@@ -362,8 +370,10 @@ Each SQL test case contains:
 - an expected PostgreSQL `.sql` file
 - an expected MySQL `.sql` file
 
-The SQL exporter tests check that the generated SQL exactly matches the
-expected output.
+MongoDB test cases use expected `.mongo.js` scripts.
+
+The exporter tests check that generated output exactly matches the expected
+fixture files.
 
 The test pipeline includes:
 
@@ -373,11 +383,13 @@ The test pipeline includes:
 - real database execution where available
 - cross-dialect schema comparison
 - behavioral constraint tests
+- MongoDB script validation and structural shape checks
 
 The main test files are:
 
 ```text
 packages/language-server/test/sql-exporter.test.ts
+packages/language-server/test/mongo-exporter.test.ts
 packages/language-server/test/behavioural.test.ts
 packages/language-server/test/unit/generate-drop.test.ts
 packages/language-server/test/unit/inheritance-strategy.test.ts
@@ -385,7 +397,8 @@ packages/language-server/test/unit/export-type-mappings.test.ts
 ```
 
 The test strategy is useful because it validates both the textual output and
-the actual behavior of the generated database schema.
+the actual behavior of the generated database schemas where engines are
+available.
 
 Running the tests:
 
@@ -395,12 +408,12 @@ yarn test
 
 ## 8. What Parts Are Missing
 
-The generator covers the main ER-to-SQL use cases, but some parts are still
+The generator covers the main ER-to-database use cases, but some parts are still
 missing or outside the current scope.
 
-- **Only PostgreSQL and MySQL are supported.**
-  We focused on PostgreSQL and MySQL as the two SQL dialects. Other SQL
-  dialects such as SQLite, Oracle, MSSQL, or DB2 are not implemented.
+- **Only PostgreSQL and MySQL are supported as SQL dialects.**
+  MongoDB is supported as a separate export target, but additional SQL dialects
+  and other database targets are outside the current scope.
 
 - **No migration generation or versioning is supported.**
   The generator creates schema files from the current ER model, but it does not
@@ -412,9 +425,9 @@ missing or outside the current scope.
   beyond those constraints, views, triggers, stored procedures, or seed data.
 
 - **Some ER/EER concepts are still missing.**
-  Some advanced concepts, such as composite attributes, n-ary relationships
-  beyond ternary relationships, and more detailed specialization constraints,
-  are not supported by the generator.
+  Some advanced concepts, such as composite attributes, relationships beyond the
+  tested ternary cases, and more detailed specialization constraints, are not
+  covered by the current generator fixtures and validation.
 
 ## 9. Future Work
 
@@ -426,5 +439,5 @@ generator.
   could compare two model versions and generate incremental migration scripts.
 
 - **Support more ER/EER concepts.**
-  Missing concepts such as composite attributes, relationships beyond ternary
-  relationships, and more detailed specialization constraints could be added.
+  Missing concepts such as composite attributes, relationships beyond the tested
+  ternary cases, and more detailed specialization constraints could be added.
