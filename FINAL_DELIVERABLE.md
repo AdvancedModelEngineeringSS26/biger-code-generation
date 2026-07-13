@@ -18,8 +18,7 @@ MongoDB initialization scripts.
 We implemented the generator part of bigER: an ER-to-database generation
 pipeline that transforms supported ER models into executable schema artifacts.
 
-The detailed list of supported ER concepts is maintained on the separate wiki
-page for supported concepts.
+For the detailed list of supported ER and EER concepts, see [Section 10](#10-supported-ereer-concepts) below.
 
 This page documents which concepts are supported textually, graphically, and by
 the generator. To avoid duplicating that matrix here, this section focuses only
@@ -441,3 +440,35 @@ generator.
 - **Support more ER/EER concepts.**
   Missing concepts such as composite attributes, relationships beyond the tested
   ternary cases, and more detailed specialization constraints could be added.
+
+10. Supported ER/EER concepts
+
+The table below provides an overview of the supported ER concepts in bigER.
+
+> ✅ - Supported  
+> ⏺ - Partly supported  
+> ❌ - Not supported
+
+| ER Concept | Textual | Graphical | Generator | Additional information |
+| --- | --- | --- | --- | --- |
+| **Entities** |  |  |  |  |
+| Strong Entity | ✅ | ✅ | ✅ | Generated as a SQL table. |
+| Weak Entity | ✅ | ✅ | ✅ | Generated as a SQL table with owner key columns and `ON DELETE CASCADE` when connected through a weak relationship. |
+| **Relationships** |  |  |  |  |
+| Binary Relationship | ✅ | ✅ | ✅ | `A -> B`; generated as a bridge table with primary and foreign keys. |
+| Unary Relationship | ✅ | ✅ | ⏺ | Supported when roles disambiguate repeated entity columns, e.g. <code>Employee[1&#124;"manager"] -> Employee[N&#124;"reports"]</code>. |
+| Ternary Relationship | ✅ | ✅ | ✅ | `A -> B -> C`; generated as a bridge table with all participant keys. |
+| N-ary Relationship | ❌ | ❌ | ❌ | Up to ternary (3-ary) relationships are documented and tested. |
+| Cardinality Constraints | ✅ | ✅ | ⏺ | `1`, `N`, `0..1`, `0..N`; binary max-one constraints are generated as `UNIQUE` constraints. |
+| Participation Constraints | ✅ | ✅ | ❌ | Optional/mandatory participation is expressible textually/graphically, but mandatory participation is not enforced in generated SQL. |
+| Roles | ✅ | ✅ | ⏺ | <code>A[N&#124;"role"]</code>; used by the generator mainly to name columns in self-referential relationships. |
+| **Attributes** |  |  |  |  |
+| Entity Attributes | ✅ | ✅ | ✅ | Generated as table columns. |
+| Relationship Attributes | ✅ | ⏺ | ✅ | Generated as columns on the relationship bridge table. |
+| Keys | ✅ | ✅ | ✅ | `attr key`; weak entities use `attr partial_key` in the generated composite primary key. |
+| Datatypes | ✅ | ✅ | ✅ | `attr1: INT` or `attr2: VARCHAR(50)`; PostgreSQL/MySQL dialect mapping and decimal precision are supported. |
+| Composite Attribute | ❌ | ❌ | ❌ |  |
+| Multi-valued Attribute | ✅ | ✅ | ✅ | `attr multivalued`; generated as a separate side table named `<Entity>_<attr>`. |
+| Derived Attribute | ✅ | ✅ | ✅ | `attr derived`; omitted from generated SQL because derived values are not stored. |
+| **EER Concepts** |  |  |  |  |
+| Generalization | ✅ | ✅ | ✅ | `A extends B`; generated as a child table whose primary key is also a foreign key to the parent table. |
