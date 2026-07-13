@@ -441,7 +441,7 @@ generator.
   Missing concepts such as composite attributes, relationships beyond the tested
   ternary cases, and more detailed specialization constraints could be added.
 
-10. Supported ER/EER concepts
+## 10. Supported ER/EER concepts
 
 The table below provides an overview of the supported ER concepts in bigER.
 
