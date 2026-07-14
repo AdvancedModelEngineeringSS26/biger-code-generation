@@ -18,7 +18,18 @@ MongoDB initialization scripts.
 We implemented the generator part of bigER: an ER-to-database generation
 pipeline that transforms supported ER models into executable schema artifacts.
 
-For the detailed list of supported ER and EER concepts, see [Section 10](#10-supported-ereer-concepts) below.
+A substantial part of our work went into designing and implementing a robust
+testing infrastructure around this pipeline. The generator is verified at
+multiple levels, from parser-backed syntax checks and exact output comparisons
+to execution, schema inspection, and behavioral constraint tests against
+database engines. This infrastructure was a key contribution because it makes
+the generated artifacts reproducible, dialect-correct, and maintainable as the
+generator evolves.
+
+For the detailed list of supported ER and EER concepts, see [Section 9](#9-supported-ereer-concepts) below.
+
+For details about the multi-stage testing infrastructure, real database
+verification, and additional test layers, see [Section 7](#7-testing-and-validation).
 
 This page documents which concepts are supported textually, graphically, and by
 the generator. To avoid duplicating that matrix here, this section focuses only
@@ -34,8 +45,8 @@ on the main implementation contributions of our work:
 - CLI support for exporting ER models without using the VS Code UI
 - configuration options for `DROP TABLE` generation, datatype mappings, and
   inheritance strategies
-- test infrastructure for validating generated output against fixtures,
-  parsers, and database engines where available
+- comprehensive test infrastructure for validating generated output against
+  fixtures, dialect parsers, live schema structures, and database behavior
 
 ## 3. How It Works
 
@@ -352,52 +363,110 @@ dialect or MongoDB BSON type.
 
 ## 7. Testing and Validation
 
-A major part of the implementation is the test infrastructure for validating
-generated output.
+A major part of our implementation is a fixture-driven, multi-stage testing
+infrastructure. It checks not only whether generated files contain the expected
+text, but also whether they are valid for their target dialect, execute on a
+database engine, produce the expected schema, and enforce the intended
+constraints.
 
-The tests are located mainly in:
+### Fixture-Based Specifications
+
+The test suite currently contains 15 representative `.er` models. Every model
+must have a hand-authored expected output for each supported target:
+
+- `<name>.postgres.sql` for PostgreSQL
+- `<name>.mysql.sql` for MySQL
+- `<name>.mongo.js` for MongoDB
+
+These expected files act as executable specifications. The test suite discovers
+fixtures automatically and fails its coverage check if an ER model is missing
+an output for any supported target. Adding a new SQL dialect to the central
+dialect registry therefore also requires an expected file for every existing
+fixture.
+
+The fixtures cover mapping cases such as entities, attributes, composite keys,
+relationships, cardinalities, weak entities, self-references, multivalued
+attributes, datatype differences, decimal precision, and inheritance.
+
+### Five-Stage Validation Pipeline
+
+The testing infrastructure is organized into five complementary validation
+stages. Fixture-based checks cover stages 1 through 4, while stage 5 uses
+representative fixtures to verify each class of database constraint. Earlier
+syntax or static-validation failures prevent dependent fixture checks from
+producing misleading secondary errors.
+
+| Stage | SQL targets | MongoDB target |
+| --- | --- | --- |
+| 1. Grammar or static validity | Parse PostgreSQL with `libpg-query` and MySQL with `dt-sql-parser`. | Compile and statically validate the supported MongoDB script operations. |
+| 2. Exporter output | Generate SQL from the ER model, compare it byte-for-byte with the expected file, and parse the generated result again. | Generate the initialization script, compare it byte-for-byte with the expected file, and validate it again. |
+| 3. Engine execution | Execute the schema using the target database engine. | Execute the initialization script against MongoDB. |
+| 4. Structural verification | Inspect the live PostgreSQL and MySQL schemas, normalize dialect-specific differences, and verify that both represent the same relational structure. | Inspect live collections, JSON schema validators, and indexes and compare them with the script's expected structure. |
+| 5. Behavioral verification | Attempt valid and invalid inserts to verify primary keys, foreign keys, inheritance references, self-references, and multivalued-attribute constraints. | Verify `_id` uniqueness, compound unique indexes, required fields, and BSON datatype validation using database operations. |
+
+Stages 3 through 5 exercise database engines rather than relying only on text
+or parser checks. PostgreSQL runs in-process through PGlite. MySQL 8.4 and
+MongoDB 7 run in isolated Testcontainers on Linux CI. If Docker-backed engines
+are unavailable on a developer machine, those tests are reported as skipped
+while parser, exporter, PostgreSQL, and unit tests continue to run.
+
+### Additional Test Layers
+
+Focused unit tests verify configuration and generator behavior independently of
+the fixture pipeline. They cover:
+
+- all three inheritance strategies
+- default and custom SQL and MongoDB datatype mappings
+- invalid and partial configuration fallback behavior
+- `DROP TABLE` generation and dependency-safe ordering
+- validation diagnostics, including reserved-keyword warnings
+- duplicate names, missing keys, and notation-specific rules
+
+Property-based tests generate random valid ER models and verify that the full
+export pipeline and SQL emitter are deterministic. CLI smoke tests additionally
+run PostgreSQL, MySQL, and MongoDB exports through the command-line entry point
+and compare the files written to disk with the expected specifications.
+
+### Test Suite Size
+
+Vitest currently collects 273 test cases across the language server and
+extension. The tests are not divided evenly by target because some validate one
+dialect, while others verify shared behavior or compare multiple targets.
+
+The current suite consists of:
+
+- 45 fixture tests for PostgreSQL and 45 for MySQL across grammar, golden-output,
+  and engine-execution stages
+- 15 shared PostgreSQL/MySQL schema-equivalence tests and one SQL fixture
+  coverage test
+- 10 SQL behavioral tests, with five constraint classes tested per dialect
+- 4 SQL property-based tests, with two properties tested per dialect
+- 66 MongoDB exporter, static-validation, engine, structural, and behavioral
+  tests
+- 39 focused generator and validator unit tests
+- 3 extension CLI tests, one for each export target
+- 45 intentionally gated tests used only to regenerate golden files
+
+On Linux CI, 228 tests normally execute and the 45 golden-file regeneration
+tests remain skipped unless regeneration is explicitly enabled. On development
+machines without the required containers, MySQL and MongoDB engine-dependent
+tests skip cleanly while the remaining suite continues to run.
+
+### Continuous Integration
+
+GitHub Actions runs the complete test command on every push and pull request to
+`main` using Node.js 22 on Ubuntu, macOS, and Windows. Linux runs the
+container-backed MySQL and MongoDB stages, while the full cross-platform matrix
+also verifies that parsing, generation, unit tests, and the extension CLI work
+consistently across operating systems.
+
+The implementation and detailed testing instructions are located in:
 
 ```text
 packages/language-server/test/
+packages/extension/test/
+TESTING.md
 ```
-
-The testing approach is based on fixture files.
-
-Each SQL test case contains:
-
-- an input `.er` model
-- an expected PostgreSQL `.sql` file
-- an expected MySQL `.sql` file
-
-MongoDB test cases use expected `.mongo.js` scripts.
-
-The exporter tests check that generated output exactly matches the expected
-fixture files.
-
-The test pipeline includes:
-
-- fixture coverage checks
-- SQL grammar validation
-- exporter output comparison
-- real database execution where available
-- cross-dialect schema comparison
-- behavioral constraint tests
-- MongoDB script validation and structural shape checks
-
-The main test files are:
-
-```text
-packages/language-server/test/sql-exporter.test.ts
-packages/language-server/test/mongo-exporter.test.ts
-packages/language-server/test/behavioural.test.ts
-packages/language-server/test/unit/generate-drop.test.ts
-packages/language-server/test/unit/inheritance-strategy.test.ts
-packages/language-server/test/unit/export-type-mappings.test.ts
-```
-
-The test strategy is useful because it validates both the textual output and
-the actual behavior of the generated database schemas where engines are
-available.
 
 Running the tests:
 
@@ -405,30 +474,7 @@ Running the tests:
 yarn test
 ```
 
-## 8. What Parts Are Missing
-
-The generator covers the main ER-to-database use cases, but some parts are still
-missing or outside the current scope.
-
-- **Only PostgreSQL and MySQL are supported as SQL dialects.**
-  MongoDB is supported as a separate export target, but additional SQL dialects
-  and other database targets are outside the current scope.
-
-- **No migration generation or versioning is supported.**
-  The generator creates schema files from the current ER model, but it does not
-  compare different model versions or generate incremental migration scripts.
-
-- **The generated SQL is schema-focused only.**
-  The generator creates tables, primary keys, foreign keys, and constraints
-  required by the supported ER concepts. It does not generate additional indexes
-  beyond those constraints, views, triggers, stored procedures, or seed data.
-
-- **Some ER/EER concepts are still missing.**
-  Some advanced concepts, such as composite attributes, relationships beyond the
-  tested ternary cases, and more detailed specialization constraints, are not
-  covered by the current generator fixtures and validation.
-
-## 9. Future Work
+## 8. Future Work
 
 Possible future work follows directly from the current limitations of the
 generator.
@@ -441,7 +487,7 @@ generator.
   Missing concepts such as composite attributes, relationships beyond the tested
   ternary cases, and more detailed specialization constraints could be added.
 
-## 10. Supported ER/EER concepts
+## 9. Supported ER/EER concepts
 
 The table below provides an overview of the supported ER concepts in bigER.
 
