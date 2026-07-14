@@ -1,0 +1,25 @@
+erdiagram School
+
+entity Person {
+    id: INT key
+    name: VARCHAR(100)
+    email: VARCHAR(255) optional
+}
+
+entity Student extends Person {
+    gpa: DOUBLE
+}
+
+entity Teacher extends Person {
+    salary: DECIMAL(10, 2)
+}
+
+entity Course {
+    code: VARCHAR(10) key
+    title: VARCHAR(200)
+}
+
+// A relationship from a subclass - under singleTable the FK retargets to Person
+relationship Teaches {
+    Teacher[1] -> Course[N]
+}

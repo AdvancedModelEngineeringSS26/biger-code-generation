@@ -1,0 +1,46 @@
+erdiagram Library
+
+entity table {
+    id: INT key
+    name: VARCHAR(100)
+    joined: DATE
+}
+
+entity Book {
+    isbn: VARCHAR(13) key
+    title: VARCHAR(200)
+    rating: DOUBLE
+    cover: BLOB
+}
+
+entity Author {
+    id: INT key
+    name: VARCHAR(100)
+}
+
+entity Publisher {
+    id: INT key
+    name: VARCHAR(100)
+    phone: VARCHAR(20) multivalued
+}
+
+weak entity Copy {
+    copyNumber: INT partial_key
+    shelf: VARCHAR(20)
+}
+
+// N:M - a book can have several authors
+relationship WrittenBy {
+    Book[N] -> Author[N]
+}
+
+// 1:N with its own attribute - the [1] side drives a UNIQUE constraint
+relationship Borrows {
+    Member[1] -> Book[N]
+    since: DATE
+}
+
+// A copy is identified by its owning Book plus copyNumber
+weak relationship BookCopy {
+    Book[1] -> Copy[N]
+}
