@@ -1,0 +1,31 @@
+{
+    "biger.export.inheritanceStrategy": "singleTable",
+    "biger.export.typeMappings": {
+        "sql": {
+            "postgres": {
+                "types": {
+                    "int": "INT"
+                },
+                "typeFamilies": {
+                    "string": "TEXT"
+                }
+            },
+            "mysql": {
+                "types": {
+                    "int": "BIGINT"
+                },
+                "typeFamilies": {
+                    "string": "TEXT"
+                }
+            }
+        },
+        "mongo": {
+            "types": {
+                "int": "long"
+            },
+            "typeFamilies": {
+                "string": "string"
+            }
+        }
+    }
+}
